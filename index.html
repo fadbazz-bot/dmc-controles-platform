@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DMC Sénégal – Plateforme Points de Contrôle</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { font-family: 'Inter', sans-serif; }
+  .gradient-header { background: linear-gradient(135deg, #1F3864 0%, #2196F3 100%); }
+  .card { background: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+  .badge-ok { background: #D5F5E3; color: #1E8449; font-weight: 600; }
+  .badge-ko { background: #FADBD8; color: #922B21; font-weight: 600; }
+  .badge-na { background: #EBF5FB; color: #1A5276; font-weight: 600; }
+  .badge-new { background: #D6EAF8; color: #154360; }
+  .badge-exist { background: #D5F5E3; color: #145A32; }
+  .badge-modif { background: #FDEBD0; color: #784212; }
+  .badge-cancel { background: #FADBD8; color: #7B241C; }
+  .nav-link { transition: all 0.2s; cursor: pointer; }
+  .nav-link:hover { background: rgba(255,255,255,0.15); }
+  .nav-link.active { background: rgba(255,255,255,0.25); border-left: 3px solid white; }
+  .score-bar { height: 8px; border-radius: 4px; background: #E0E0E0; overflow: hidden; }
+  .score-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+  .table-row:hover { background: #F8F9FA; }
+  .input-field { border: 1.5px solid #E0E0E0; border-radius: 8px; padding: 8px 12px; outline: none; transition: border 0.2s; width: 100%; }
+  .input-field:focus { border-color: #2196F3; box-shadow: 0 0 0 3px rgba(33,150,243,0.1); }
+  .btn-primary { background: linear-gradient(135deg, #1F3864, #2196F3); color: white; border-radius: 8px; padding: 8px 20px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-secondary { background: white; color: #1F3864; border: 1.5px solid #1F3864; border-radius: 8px; padding: 8px 20px; font-weight: 600; cursor: pointer; }
+  .btn-sm { padding: 4px 12px; font-size: 12px; }
+  .login-bg { background: linear-gradient(135deg, #1F3864 0%, #1565C0 50%, #0D47A1 100%); min-height: 100vh; }
+  .ok-btn { background: #D5F5E3; color: #1E8449; border: 1.5px solid #82E0AA; }
+  .ok-btn.selected, .ok-btn:hover { background: #1E8449; color: white; }
+  .ko-btn { background: #FADBD8; color: #922B21; border: 1.5px solid #F1948A; }
+  .ko-btn.selected, .ko-btn:hover { background: #922B21; color: white; }
+  .na-btn { background: #F2F3F4; color: #566573; border: 1.5px solid #BDC3C7; }
+  .na-btn.selected, .na-btn:hover { background: #566573; color: white; }
+  .btn-eval { border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+  .modal-content { background: white; border-radius: 16px; padding: 28px; max-width: 600px; width: 90%; max-height: 90vh; overflow-y: auto; }
+  .sidebar { width: 240px; min-width: 240px; }
+  @media (max-width: 768px) { .sidebar { width: 100%; min-width: 100%; } }
+  .tag { display: inline-block; border-radius: 20px; padding: 2px 10px; font-size: 11px; font-weight: 600; }
+  .progress-ring { transform: rotate(-90deg); }
+  .animate-fade { animation: fadeIn 0.3s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .notification { position: fixed; top: 20px; right: 20px; z-index: 9999; padding: 12px 20px; border-radius: 10px; font-weight: 600; font-size: 14px; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #f1f1f1; } ::-webkit-scrollbar-thumb { background: #BDC3C7; border-radius: 3px; }
+</style>
+</head>
+<body class="bg-gray-50">
+
+<!-- ============================================================ DATA ============================================================ -->
+<script>
+// ─── CONFIGURATION ───────────────────────────────────────────────────────────
+const CONFIG = {
+  company: "DMC Sénégal",
+  sites: ["Dakar", "Diamniadio"],
+  entites: ["Dépôt Quincaillerie", "Parc Acier", "Showroom"],
+  roles: {
+    admin: "Direction / Admin",
+    resp_site: "Responsable Site",
+    resp_entite: "Responsable Entité",
+    employe: "Employé"
+  }
+};
+
+// ─── DEMO USERS ───────────────────────────────────────────────────────────────
+const DEMO_USERS = [
+  { id: "u1", name: "Fadell Bazzouni", email: "fadell.bazzouni@dmcsen.com", role: "admin", site: null, entite: null, avatar: "FB" },
+  { id: "u2", name: "Mame-Marie Sene", email: "mame.sene@dmcsen.com", role: "resp_site", site: "Dakar", entite: null, avatar: "MS" },
+  { id: "u3", name: "Roger Diop", email: "roger.diop@dmcsen.com", role: "resp_entite", site: "Dakar", entite: "Dépôt Quincaillerie", avatar: "RD" },
+  { id: "u4", name: "Cheikh Omar Ba", email: "cheikh.ba@dmcsen.com", role: "employe", site: "Dakar", entite: "Parc Acier", avatar: "CB" },
+  { id: "u5", name: "Responsable Diamniadio", email: "resp.diam@dmcsen.com", role: "resp_site", site: "Diamniadio", entite: null, avatar: "RD" },
+];
+
+// ─── POINTS DE CONTRÔLE (90 points analysés) ─────────────────────────────────
+const CONTROLES = [
+  // [id, thematique, question, frequence, qui_note, ponderation, statut, ref_pcl, service, mode_calcul]
+  ["BO_02","Inventaires","L'inventaire a été rendu le même jour & les écarts sont conformes","Quotidienne","Responsables dépôts","1","✅ EXISTANT","PCL1","Tous","Scan inventaire / formulaire upload"],
+  ["BO_03","Inventaires","Les écarts sont vérifiés et contrôlés par le responsable logistique","Hebdomadaire","Resp logistique","2","✅ EXISTANT","PCL2","Tous","Fichier contrôle hebdo inventaire"],
+  ["BO_04","Inventaires","Les régules liées à l'inventaire ont bien été faites","Hebdomadaire","Resp logistique","2","✅ EXISTANT","PCL3","Tous","Vérification hebdo des régules"],
+  ["BO_05","Rayonnistes","Le tour de rayon est fait","Quotidienne","Rayonniste","1","✅ EXISTANT","PCL4","Tous","Formulaire visite Showroom"],
+  ["BO_06","Rayonnistes","Le compte rendu est fait après le tour de rayon","Hebdomadaire","Rayonniste","1","✅ EXISTANT","PCL5","Tous","Compte rendu hebdo"],
+  ["BO_07","Rayonnistes","La visite du Showroom est effective (site Dakar)","Quotidienne","Rayonniste","1","✅ EXISTANT","PCL6","Dakar","Formulaire visite Showroom"],
+  ["BO_09","Rayonnistes","La visite du Showroom est effective (site Diamniadio)","Quotidienne","Rayonniste","1","✅ EXISTANT","PCL8","Diamniadio","Formulaire visite Showroom"],
+  ["BO_11","Rayonnistes","Taux de rupture de son rayon","Hebdomadaire","Rayonniste","2","🆕 NOUVEAU","","","NAV automatique vendredi"],
+  ["BO_12","Rayonnistes","Le rayon est propre","Quotidienne","Rayonniste","2","🆕 NOUVEAU","","","Formulaire visite Showroom"],
+  ["BO_13","Rayonnistes","Pas d'ancienne étiquette (illisible/ancien format/déchirée)","Quotidienne","Rayonniste","1","🆕 NOUVEAU","","","Formulaire visite Showroom"],
+  ["BO_14","Rayonnistes","Pas d'étiquette illisible / déchirée","Quotidienne","Rayonniste","1","🆕 NOUVEAU","","","Formulaire visite Showroom"],
+  ["BO_15","Rayonnistes","Pas d'étiquette sous l'ancien format (code barre P)","Quotidienne","Rayonniste","1","🆕 NOUVEAU","","","Formulaire visite Showroom"],
+  ["BO_16","Rayonnistes","Pas d'étiquette prix manquante","Quotidienne","Rayonniste","1","🆕 NOUVEAU","","","Formulaire visite Showroom"],
+  ["BO_17","Rayonnistes","Etiquette PV4 à jour","Quotidienne","Rayonniste","2","🆕 NOUVEAU","","","Contrôle PV4 tableau"],
+  ["BO_19","Rayonnistes","Facing produit correct","Quotidienne","Rayonniste","1","🆕 NOUVEAU","","","Formulaire visite Showroom"],
+  ["BO_20","Rayonnistes","Pas de trous dans le rayon","Quotidienne","Rayonniste","1","🆕 NOUVEAU","","","Formulaire visite Showroom"],
+  ["BO_21","Rayonnistes","Stock réserve correctement rangé","Quotidienne","Rayonniste","1","🆕 NOUVEAU","","","Formulaire visite Showroom"],
+  ["BO_22","Rayonnistes","Pas de trous non justifiés dans les tiroirs (Dépôt)","Quotidienne","Responsable dépôt","1","🆕 NOUVEAU","","","Formulaire visite dépôt"],
+  ["BO_23","Ordres d'assemblage","Les ordres d'assemblage sont traités dans les délais","Hebdomadaire","Resp logistique","2","✏️ MODIFIÉ","PCL10","Showroom","Contrôle OA dans NAV"],
+  ["BO_24","Ordres de transfert","Les ordres de transfert sont traités dans les délais","Quotidienne","Responsable dépôt","2","✏️ MODIFIÉ","PCL11","Tous","Contrôle OT dans NAV"],
+  ["BO_25","Ordres de transfert","Les OT de la semaine ont tous été traités correctement","Hebdomadaire","Resp logistique","2","✏️ MODIFIÉ","PCL12","Tous","Fichier contrôle hebdo OT"],
+  ["BO_26","Réceptions import","La réception import a bien été faite (Dépôt Quincaillerie)","Quotidienne","Resp dépôt","2","✏️ MODIFIÉ","PCL13","Dépôt Quincaillerie","Contrôle hebdo réception import"],
+  ["BO_27","Réceptions import","La réception import a bien été vérifiée (Resp logistique)","Hebdomadaire","Resp logistique","2","✏️ MODIFIÉ","PCL14","Tous","Contrôle hebdo reception import"],
+  ["BO_28","Stock","Les documents de réception sont à jour","Hebdomadaire","","","🆕 NOUVEAU","","","Contrôle hebdo"],
+  ["BO_30","Stock","Pas de produits abîmés non remontés","Hebdomadaire","Différents responsables","2","🆕 NOUVEAU","","","Formulaire de visite"],
+  ["BO_32","Stock","Pas de produits en mauvais état non remontés","Hebdomadaire","Différents responsables","2","🆕 NOUVEAU","","","Formulaire de visite"],
+  ["BO_33","Ménage","Respect du planning de ménage","Hebdomadaire","Techniciens de surface","","🆕 NOUVEAU","","","Formulaire contrôle ménage"],
+  ["BO_36","RH","Indice discipline","Trimestriel","Tous","","🆕 NOUVEAU","","","Tableau demandes d'explication"],
+  ["BO_37","RH","Taux de non-conformité récurrente","Trimestriel","Tous","","🆕 NOUVEAU","","","RH tableau à jour"],
+  ["BO_38","RH","Taux de retard","Trimestriel","Tous","","🆕 NOUVEAU","","","RH tableau à jour"],
+  ["BO_39","RH","Taux d'absence","Trimestriel","Tous","","🆕 NOUVEAU","","","RH tableau à jour"],
+  ["BO_40","Sécurité","Pas de non-conformité de sécurité non remontée","Hebdomadaire","Tous","","🆕 NOUVEAU","","","Groupe WhatsApp sécurité"],
+  ["BO_41","Sécurité","Réponse conforme sous 24h suite à une non-conformité","Hebdomadaire","","","🆕 NOUVEAU","","","Vérification sous 24h"],
+  ["BO_42","Périssables","Le fichier des périssables est à jour (côté dépôt)","Hebdomadaire","","","🆕 NOUVEAU","","Dépôt Quincaillerie","Point vendredi"],
+  ["BO_43","Périssables","Le fichier des périssables est à jour (côté Showroom)","Hebdomadaire","","","🆕 NOUVEAU","","Showroom","Point vendredi"],
+  ["BO_44","Périssables","Pas de stock périmé dans le stock normal","Hebdomadaire","","","🆕 NOUVEAU","","","Point vendredi"],
+  ["BO_45","Stock","Pas de remarque sur le first in – first out","Quotidienne","","","🆕 NOUVEAU","","","Contrôle inventaire journalier"],
+  ["BO_46","Entretien","Les batteries à charger sont étiquettées","Hebdomadaire","Roger","","🆕 NOUVEAU","","","Contrôle hebdo"],
+  ["BO_47","Entretien","Le planning de chargement des batteries est fait en temps et en heure","Hebdomadaire","Roger","","🆕 NOUVEAU","","","Contrôle hebdo"],
+  ["BO_48","Dépôts annexes","Les inventaires des dépôts annexes sont faits en temps et en heure","Hebdomadaire","Contrôleur","","🆕 NOUVEAU","","","Contrôle hebdo"],
+  ["BO_50","BC/BL","Pas de BC/BL manquant (Dépôt Quincaillerie)","Hebdomadaire","","","🆕 NOUVEAU","","Dépôt Quincaillerie","Fichier BC BL"],
+  ["BO_51","BC/BL","Pas de BC/BL manquant (Parc Acier)","Hebdomadaire","","","🆕 NOUVEAU","","Parc Acier","Fichier BC BL"],
+  ["BO_52","BC/BL","Pas de BC/BL manquant (Dépôt – Showroom)","Hebdomadaire","","","🆕 NOUVEAU","","Showroom","Fichier BC BL"],
+  ["BO_54","Transferts","Pas de problème de transfert quantité/qualité (Parc Acier)","Hebdomadaire","","","🆕 NOUVEAU","","Parc Acier","Remplissage problèmes transferts"],
+  ["BO_55","Transferts","Pas de problème de transfert quantitéqualité (Showroom)","Hebdomadaire","","","🆕 NOUVEAU","","Showroom","Remplissage problèmes transferts"],
+  ["BO_56","Transferts","Pas de problème de transfert quantité/qualité (Dépôt)","Hebdomadaire","","","🆕 NOUVEAU","","Dépôt Quincaillerie","Remplissage problèmes transferts"],
+  ["BO_58","Transferts","Les ordres de transfert internes sont corrects","Hebdomadaire","","","🆕 NOUVEAU","","","Contrôle hebdo"],
+  ["BO_60","Entretien","Les outils de travail sont en bon état","Hebdomadaire","","","🆕 NOUVEAU","","","Visite terrain"],
+  ["BO_62","Organisation","Le bureau est rangé","Hebdomadaire","","","🆕 NOUVEAU","","","Visite terrain"],
+  ["BO_63","Communication","Pas de retard dans les remontées d'information","Hebdomadaire","","","🆕 NOUVEAU","","","Point hebdomadaire"],
+  ["BO_65","RH","Le registre de présence est à jour","Hebdomadaire","","","🆕 NOUVEAU","","","Registre de présence"],
+  ["BO_68","Navette","Pas de navette en retard (départ Dépôt)","Quotidienne","","","🆕 NOUVEAU","","Dépôt Quincaillerie","GPS heure de départ"],
+  ["BO_69","Navette","Le transfert Navette est préparé la veille (départ max 10h15 Dépôt)","Quotidienne","","","🆕 NOUVEAU","","Dépôt Quincaillerie","GPS heure de départ"],
+  ["BO_70","Navette","Le transfert Navette est préparé la veille (départ max 08h15 Showroom)","Quotidienne","","","🆕 NOUVEAU","","Showroom","GPS heure de départ"],
+  ["BO_71","Soudure","L'équipe Soudure respecte les deadlines","Hebdomadaire","Cheikh Omar","","🆕 NOUVEAU","","","Fichier récap semestriel"],
+  ["BO_72","Réceptions import","A été réactif sur le groupe Arrivages transit (Dépôt)","Hebdomadaire","","","🆕 NOUVEAU","","Dépôt Quincaillerie","Contrôle hebdo"],
+  ["BO_73","Réceptions import","A mis les photos dans le groupe arrivage transit (Dépôt)","Hebdomadaire","","","🆕 NOUVEAU","","Dépôt Quincaillerie","Contrôle hebdo"],
+  ["BO_74","Réceptions import","A créé le même jour le dossier du DF-DFO (Dépôt)","Hebdomadaire","","","🆕LE NOUVEAU","","Dépôt Quincaillerie","Contrôle hebdo"],
+  ["BO_75","Réceptions import","A rempli le formulaire avant la réception sur NAV (Dépôt)","Hebdomadaire","","","🆕 NOUVEAU","","Dépôt Quincaillerie","Contrôle hebdo"],
+  ["BO_76","Réceptions import","A réceptionné sur NAV en moins de 48h (Dépôt)","Hebdomadaire","","","🆕 NOUVEAU","","Dépôt Quincaillerie","Contrôle hebdo"],
+  ["BO_77","Réceptions import","A fait sa réclamation maximum 24h après la réception (Dépôt)","Hebdomadaire","","","🆕 NOUVEAU","","Dépôt Quincaillerie","Contrôle hebdo"],
+  ["BO_78","Réceptions import","A été réactif sur le groupe Arrivages transit (Parc Acier)","Hebdomadaire","","","🆕 NOUVEAU","","Parc Acier","Contrôle hebdo"],
+  ["BO_79","Réceptions import","A mis les photos dans le groupe arrivage transit (Parc Acier)","Hebdomadaire","","","🆕 NOUVEAU","","Parc Acier","Contrôle hebdo"],
+  ["BO_82","Réceptions import","A réceptionné sur NAV en moins de 48h (Parc Acier)","Hebdomadaire","","","🆕 NOUVEAU","","Parc Acier","Contrôle hebdo"],
+  ["BO_84","Montage","Le planning de montage a été respecté (Boxs/Racks)","Hebdomadaire","","","🆕 NOUVEAU","","","Pas de non-conformité suite au montage"],
+  ["BO_85","Montage","Pas de retour m�égatif suite à l'installation du box ou des racks","Mensuel","","","🆕 NOUVEAU","","","Pas de non-conformité suite au montage"],
+  ["BO_86","Entretien","L'aspirateur est bien entretenu","Trimestriel","","","🆕 NOUVEAU","","Showroom","Pas de panne liée à un oubli d'entretien"],
+  ["BO_87","Entretien","Le chariot du Parc Acier est bien entretenu","Trimestriel","","","🆕 NOUVEAU","","Parc Acier","Pas de panne liée à un oubli d'entretien"],
+  ["BO_88","Entretien","Le palan est bien entretenu","Trimestriel","","","🆕 NOUVEAU","","Parc Acier","Pas de panne liée à un oubli d'entretien"],
+  ["BO_89","Entretien","Les gerbeurs / chariots sont bien entretenus (Dépôt)","Trimestriel","","","🆕 NOUVEAU","","Dépôt Quincaillerie","Pas de panne liée à un oubli d'entretien"],
+  ["BO_90","Stock","Pas de non-conformité de stockage","Hebdomadaire","","","🆕 NOUVEAU","","","Visite terrain"],
+];
+
+// ─── EVALUATION STORAGE ───────────────────────────────────────────────────────
+function getStorage() {
+  try { return JSON.parse(localStorage.getItem('dmc_evaluations') || '{}'); } catch(e) { return {}; }
+}
+function setStorage(data) {
+  localStorage.setItem('dmc_evaluations', JSON.stringify(data));
+}
+function getEval(controleId, week, site) {
+  const key = `${controleId}_${week}_${site}`;
+  return getStorage()[key] || null;
+}
+function setEval(controleId, week, site, data) {
+  const storage = getStorage();
+  const key = `${controleId}_${week}_${site}`;
+  storage[key] = { ...data, timestamp: Date.now() };
+  setStorage(storage);
+}
+function getCurrentWeek() {
+  const d = new Date();
+  const startOfYear = new Date(d.getFullYear(), 0, 1);
+  const week = Math.ceil(((d - startOfYear) / 86400000 + startOfYear.getDay() + 1) / 7);
+  return `${d.getFullYear()}-W${String(week).padStart(2,'0')}`;
+}
+
+// ─── APP STATE ─────────────────────────────────────────────────────────────────
+let state = {
+  view: 'login',
+  user: null,
+  selectedSite: 'Dakar',
+  selectedEntite: 'Tous',
+  selectedWeek: getCurrentWeek(),
+  modal: null,
+  filter: { thematique: '', statut: '', search: '' },
+  demoLogin: false,
+};
+
+function setState(updates) {
+  Object.assign(state, updates);
+  render();
+}
+</script>
+
+<!-- ============================================================ APP ============================================================ -->
+<div id="app"></div>
+
+<script>
+// ─── UTILITIES ────────────────────────────────────────────────────────────────
+function getStatusBadge(statut) {
+  if (!statut) return '';
+  if (statut.includes('EXISTANT')) return `<span class="tag badge-exist">${statut}</span>`;
+  if (statut.includes('MODIFIÉ')) return `<span class="tag badge-modif">${statut}</span>`;
+  if (statut.includes('NOUVEAU')) return `<span class="tag badge-new">${statut}</span>`;
+  if (statut.includes('ANNULÉ')) return `<span class="tag badge-cancel">${statut}</span>`;
+  return `<span class="tag badge-na">${statut}</span>`;
+}
+
+function getWeekLabel(week) {
+  if (!week) return '';
+  const [year, w] = week.split('-W');
+  const d = new Date(year, 0, 1 + (parseInt(w) - 1) * 7);
+  const end = new Date(d); end.setDate(end.getDate() + 6);
+  return `Semaine ${w} (${d.toLocaleDateString('fr-FR', {day:'2-digit',month:'short'})} – ${end.toLocaleDateString('fr-FR', {day:'2-digit',month:'short'})})`;
+}
+
+function computeScore(site, week) {
+  const storage = getStorage();
+  const relevant = CONTROLES.filter(c => !c[6].includes('ANNULÉ'));
+  let totalPond = 0, scorePond = 0, evaluated = 0;
+  relevant.forEach(c => {
+    const pond = parseFloat(c[5]) || 1;
+    const key = `${c[0]}_${week}_${site}`;
+    const ev = storage[key];
+    if (ev) {
+      evaluated++;
+      if (ev.result === 'OK') scorePond += pond;
+      else if (ev.result === 'NOTE') scorePond += pond * (ev.note / 5);
+      totalPond += pond;
+    }
+  });
+  return { pct: totalPond > 0 ? Math.round(scorePond / totalPond * 100) : 0, evaluated, total: relevant.length };
+}
+
+function getThematiques() {
+  return [...new Set(CONTROLES.map(c => c[1]).filter(Boolean))].sort();
+}
+
+function showNotification(msg, type='success') {
+  const n = document.createElement('div');
+  n.className = `notification ${type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}`;
+  n.textContent = msg;
+  document.body.appendChild(n);
+  setTimeout(() => n.remove(), 2500);
+}
+
+// ─── TEMPLATES ────────────────────────────────────────────────────────────────
+
+function renderLogin() {
+  return `
+  <div class="login-bg flex items-center justify-center p-4">
+    <div class="animate-fade" style="max-width:440px;width:100%;">
+      <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-white bg-opacity-20 mb-4">
+          <span style="font-size:40px;">🏭</span>
+        </div>
+        <h1 class="text-white text-3xl font-bold">DMC Sénégal</h1>
+        <p class="text-blue-200 mt-1 text-lg">Plateforme Points de Contrôle</p>
+      </div>
+
+      <div class="card p-8">
+        <h2 class="text-gray-800 font-bold text-xl mb-6 text-center">Connexion</h2>
+
+        <!-- Google Button -->
+        <button onclick="loginWithGoogle()" class="w-full flex items-center justify-center gap-3 border-2 border-gray-200 rounded-10 py-3 px-6 hover:bg-gray-50 transition font-semibold text-gray-700 mb-4" style="border-radius:10px;">
+          <svg width="22" height="22" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          Se connecter avec Google
+        </button>
+
+        <div class="relative my-4"><div class="border-t border-gray-200"></div><span class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-3 text-gray-400 text-sm">ou</span></div>
+
+        <!-- Demo access -->
+        <p class="text-center text-gray-500 text-sm mb-3">Accès démonstration :</p>
+        <div class="space-y-2">
+          ${DEMO_USERS.map(u => `
+          <button onclick="demoLogin('${u.id}')" class="w-full text-left flex items-center gap-3 p-3 rounded-lg hover:bg-blue-50 border border-gray-100 transition">
+            <div class="w-9 h-9 rounded-full gradient-header flex items-center justify-center text-white text-sm font-bold flex-shrink-0">${u.avatar}</div>
+            <div>
+              <div class="font-semibold text-gray-800 text-sm">${u.name}</div>
+              <div class="text-xs text-gray-500">${CONFIG.roles[u.role]} ${u.site ? '– '+u.site : ''} ${u.entite ? '/ '+u.entite : ''}</div>
+            </div>
+          </button>`).join('')}
+        </div>
+      </div>
+
+      <p class="text-center text-blue-300 text-sm mt-6">
+        🔒 Connexion sécurisée via Google Workspace
+      </p>
+    </div>
+  </div>`;
+}
+
+function renderSidebar() {
+  const isAdmin = state.user?.role === 'admin';
+  const navItems = [
+    { id: 'dashboard', icon: '📊', label: 'Dashboard' },
+    { id: 'saisie', icon: '✏️', label: 'Saisie Points' },
+    { id: 'employes', icon: '👥', label: 'Scores Employés' },
+    { id: 'controles', icon: '📋', label: 'Points de Contrôle' },
+    ...(isAdmin ? [{ id: 'admin', icon: '⚙️', label: 'Administration' }] : []),
+  ];
+
+  return `
+  <div class="sidebar gradient-header text-white flex flex-col h-full">
+    <div class="p-5 border-b border-blue-700">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-white bg-opacity-20 flex items-center justify-center text-lg">🏭</div>
+        <div>
+          <div class="font-bold text-sm">DMC Sénégal</div>
+          <div class="text-blue-200 text-xs">Points de Contrôle</div>
+        </div>
+      </div>
+    </div>
+
+    <nav class="flex-1 p-3 space-y-1">
+      ${navItems.map(item => `
+      <div onclick="setState({view:'${item.id}'})" class="nav-link ${state.view === item.id ? 'active' : ''} flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium">
+        <span>${item.icon}</span>
+        <span>${item.label}</span>
+      </div>`).join('')}
+    </nav>
+
+    <!-- Site selector -->
+    <div class="p-4 border-t border-blue-700">
+      <div class="text-blue-200 text-xs mb-2 font-semibold uppercase tracking-wide">Site actif</div>
+      <div class="flex gap-2">
+        ${CONFIG.sites.map(s => `
+        <button onclick="setState({selectedSite:'${s}'})" class="flex-1 text-xs py-1.5 rounded-lg font-semibold transition ${state.selectedSite === s ? 'bg-white text-blue-900' : 'bg-blue-800 text-blue-200 hover:bg-blue-700'}">${s}</button>
+        `).join('')}
+      </div>
+    </div>
+
+    <!-- User -->
+    <div class="p-4 border-t border-blue-700 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-full bg-white bg-opacity-20 flex items-center justify-center font-bold text-sm">${state.user?.avatar || '?'}</div>
+      <div class="flex-1 min-w-0">
+        <div class="text-sm font-semibold truncate">${state.user?.name || ''}</div>
+        <div class="text-blue-200 text-xs">${CONFIG.roles[state.user?.role] || ''}</div>
+      </div>
+      <button onclick="logout()" class="text-blue-300 hover:text-white text-xs" title="Déconnexion">↩</button>
+    </div>
+  </div>`;
+}
+
+function renderDashboard() {
+  const site = state.selectedSite;
+  const week = state.selectedWeek;
+  const scoreData = computeScore(site, week);
+  const prevWeek = getPrevWeek(week);
+  const prevScore = computeScore(site, prevWeek);
+  const scoreColor = scoreData.pct >= 80 ? '#1E8449' : scoreData.pct >= 60 ? '#F39C12' : '#C0392B';
+
+  // Count by thematique
+  const byTheme = {};
+  CONTROLES.forEach(c => {
+    if (!byTheme[c[1]]) byTheme[c[1]] = { ok: 0, ko: 0, na: 0 };
+    const ev = getEval(c[0], week, site);
+    if (ev?.result === 'OK') byTheme[c[1]].ok++;
+    else if (ev?.result === 'KO') byTheme[c[1]].ko++;
+    else byTheme[c[1]].na++;
+  });
+
+  return `
+  <div class="flex-1 p-6 overflow-y-auto animate-fade">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-800">Dashboard – ${site}</h1>
+        <p class="text-gray-500 text-sm">${getWeekLabel(week)}</p>
+      </div>
+      <div class="flex gap-2 items-center">
+        <button onclick="changeWeek(-1)" class="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-100">← Préc.</button>
+        <span class="text-sm font-semibold text-gray-600 px-3">${week}</span>
+        <button onclick="changeWeek(1)" class="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-100">Suiv. →</button>
+      </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div class="card p-5">
+        <div class="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-1">Score Global</div>
+        <div class="text-3xl font-black" style="color:${scoreColor}">${scoreData.pct}%</div>
+        <div class="text-xs text-gray-400 mt-1">${scoreData.evaluated}/${scoreData.total} évalués</div>
+        <div class="score-bar mt-2"><div class="score-fill" style="width:${scoreData.pct}%;background:${scoreColor}"></div></div>
+      </div>
+      <div class="card p-5">
+        <div class="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-1">Points Évalués</div>
+        <div class="text-3xl font-black text-blue-600">${scoreData.evaluated}</div>
+        <div class="text-xs text-gray-400 mt-1">sur ${scoreData.total} actifs</div>
+      </div>
+      <div class="card p-5">
+        <div class="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-1">Points KO</div>
+        <div class="text-3xl font-black text-red-500">${Object.values(getStorage()).filter(v => v.result === 'KO').length}</div>
+        <div class="text-xs text-gray-400 mt-1">actions requises</div>
+      </div>
+      <div class="card p-5">
+        <div class="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-1">Nouveaux points</div>
+        <div class="text-3xl font-black text-indigo-500">${CONTROLES.filter(c => c[6].includes('NOUVEAU')).length}</div>
+        <div class="text-xs text-gray-400 mt-1">à intégrer</div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+      <div class="card p-5">
+        <h3 class="font-bold text-gray-700 mb-4">Résultats par thématique</h3>
+        <canvas id="chartTheme" height="200"></canvas>
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold text-gray-700 mb-4">Répartition des statuts</h3>
+        <canvas id="chartStatut" height="200"></canvas>
+      </div>
+    </div>
+
+    <!-- Recent evaluations -->
+    <div class="card p-5">
+      <h3 class="font-bold text-gray-700 mb-4">Points nécessitant attention (KO récents)</h3>
+      ${renderKOList(site, week)}
+    </div>
+  </div>`;
+}
+
+function renderKOList(site, week) {
+  const storage = getStorage();
+  const koItems = CONTROLES.filter(c => {
+    const key = `${c[0]}_${week}_${site}`;
+    return storage[key]?.result === 'KO';
+  });
+  if (koItems.length === 0) return `<p class="text-gray-400 text-sm italic">✅ Aucun point KO pour cette semaine</p>`;
+  return koItems.map(c => `
+  <div class="flex items-start gap-3 py-2 border-b border-gray-100 last:border-0">
+    <span class="tag badge-ko mt-0.5">KO</span>
+    <div>
+      <div class="text-sm font-medium text-gray-800">${c[2]}</div>
+      <div class="text-xs text-gray-500">${c[0]} · ${c[1]} · ${c[3]}</div>
+      ${storage[`${c[0]}_${week}_${site}`]?.comment ? `<div class="text-xs text-orange-600 mt-0.5">💬 ${storage[`${c[0]}_${week}_${site}`].comment}</div>` : ''}
+    </div>
+  </div>`).join('');
+}
+
+function renderSaisie() {
+  const site = state.selectedSite;
+  const week = state.selectedWeek;
+  const entite = state.selectedEntite;
+  const search = state.filter.search || '';
+  const filterTheme = state.filter.thematique || '';
+
+  const filtered = CONTROLES.filter(c => {
+    if (c[6].includes('ANNULÉ')) return false;
+    if (filterTheme && c[1] !== filterTheme) return false;
+    if (entite !== 'Tous' && c[8] && c[8] !== entite && c[8] !== 'Tous') return false;
+    if (search && !c[2].toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
+  const storage = getStorage();
+  const evaluated = filtered.filter(c => storage[`${c[0]}_${week}_${site}`]).length;
+
+  return `
+  <div class="flex-1 p-6 overflow-y-auto animate-fade">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-800">Saisie Points de Contrôle</h1>
+        <p class="text-gray-500 text-sm">${site} · ${getWeekLabel(week)} · ${evaluated}/${filtered.length} évalués</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="changeWeek(-1)" class="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-100">← Préc.</button>
+        <span class="text-sm font-semibold text-gray-600 px-3 flex items-center">${week}</span>
+        <button onclick="changeWeek(1)" class="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-100">Suiv. →</button>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card p-4 mb-4 flex flex-wrap gap-3">
+      <input type="text" placeholder="🔍 Rechercher un point..." value="${search}" oninput="setState({filter:{...state.filter, search:this.value}})" class="input-field" style="max-width:260px">
+      <select onchange="setState({filter:{...state.filter, thematique:this.value}})" class="input-field" style="max-width:200px">
+        <option value="">Toutes thématiques</option>
+        ${getThematiques().map(t => `<option value="${t}" ${filterTheme===t?'selected':''}>${t}</option>`).join('')}
+      </select>
+      <select onchange="setState({selectedEntite:this.value})" class="input-field" style="max-width:200px">
+        <option value="Tous">Toutes entités</option>
+        ${CONFIG.entites.map(e => `<option value="${e}" ${entite===e?'selected':''}>${e}</option>`).join('')}
+      </select>
+      <div class="text-xs text-gray-500 flex items-center">${filtered.length} points affichés</div>
+    </div>
+
+    <!-- Progress bar -->
+    <div class="card p-4 mb-4">
+      <div class="flex justify-between text-sm mb-2">
+        <span class="font-semibold text-gray-700">Progression de la saisie</span>
+        <span class="font-bold text-blue-600">${Math.round(evaluated/Math.max(filtered.length,1)*100)}%</span>
+      </div>
+      <div class="score-bar"><div class="score-fill bg-blue-500" style="width:${Math.round(evaluated/Math.max(filtered.length,1)*100)}%"></div></div>
+    </div>
+
+    <!-- Points list -->
+    <div class="space-y-2">
+      ${filtered.map(c => renderControleRow(c, site, week)).join('')}
+    </div>
+  </div>`;
+}
+
+function renderControleRow(c, site, week) {
+  const key = `${c[0]}_${week}_${site}`;
+  const ev = getStorage()[key];
+  const resultClass = ev?.result === 'OK' ? 'bg-green-50 border-green-200' : ev?.result === 'KO' ? 'bg-red-50 border-red-200' : 'bg-white';
+
+  return `
+  <div class="card border ${resultClass} p-4 transition">
+    <div class="flex items-start gap-3">
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 flex-wrap mb-1">
+          <span class="text-xs font-bold text-gray-400">${c[0]}</span>
+          <span class="tag" style="background:#EEF2FF;color:#3730A3;font-size:10px;">${c[1]}</span>
+          ${c[3] ? `<span class="tag" style="background:#F0FDF4;color:#166534;font-size:10px;">${c[3]}</span>` : ''}
+          ${c[5] ? `<span class="tag" style="background:#FEF9C3;color:#713F12;font-size:10px;">Pond. ${c[5]}</span>` : ''}
+        </div>
+        <p class="text-gray-800 font-medium text-sm">${c[2]}</p>
+        ${c[4] ? `<p class="text-xs text-gray-500 mt-0.5">👤 ${c[4]}</p>` : ''}
+        ${ev?.comment ? `<p class="text-xs text-orange-700 mt-1 bg-orange-50 rounded px-2 py-1">💬 ${ev.comment}</p>` : ''}
+        ${ev?.action ? `<p class="text-xs text-blue-700 mt-1 bg-blue-50 rounded px-2 py-1">⚡ ${ev.action}</p>` : ''}
+      </div>
+
+      <!-- Evaluation buttons -->
+      <div class="flex flex-col items-end gap-2 flex-shrink-0">
+        <div class="flex gap-1">
+          <button class="btn-eval ok-btn ${ev?.result==='OK'?'selected':''}" onclick="saveEval('${c[0]}','${week}','${site}','OK')">✅ OK</button>
+          <button class="btn-eval ko-btn ${ev?.result==='KO'?'selected':''}" onclick="saveEval('${c[0]}','${week}','${site}','KO')">❌ KO</button>
+          <button class="btn-eval na-btn ${!ev?'selected':''}" onclick="saveEval('${c[0]}','${week}','${site}','NA')">— N/A</button>
+        </div>
+        ${ev?.result === 'KO' || ev?.result === 'OK' ? `
+        <div class="flex gap-1 items-center">
+          <span class="text-xs text-gray-500">Note:</span>
+          <input type="number" min="0" max="5" step="0.5" value="${ev?.note || ''}"
+            onchange="saveNote('${c[0]}','${week}','${site}',this.value)"
+            class="w-14 text-center text-sm border rounded-lg px-1 py-0.5" placeholder="1-5">
+          <button onclick="openComment('${c[0]}','${week}','${site}')" class="text-gray-400 hover:text-gray-600 text-lg" title="Ajouter commentaire">💬</button>
+        </div>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderEmployes() {
+  const site = state.selectedSite;
+  const week = state.selectedWeek;
+  const storage = getStorage();
+
+  // Group by personne evaluée
+  const personnes = {};
+  CONTROLES.forEach(c => {
+    const pers = c[4] || 'Non assigné';
+    if (!personnes[pers]) personnes[pers] = { ok: 0, ko: 0, na: 0, total: 0, totalPond: 0, scorePond: 0 };
+    const ev = storage[`${c[0]}_${week}_${site}`];
+    const pond = parseFloat(c[5]) || 1;
+    personnes[pers].total++;
+    personnes[pers].totalPond += pond;
+    if (ev?.result === 'OK') { personnes[pers].ok++; personnes[pers].scorePond += pond; }
+    else if (ev?.result === 'KO') personnes[pers].ko++;
+    else personnes[pers].na++;
+  });
+
+  return `
+  <div class="flex-1 p-6 overflow-y-auto animate-fade">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-800">Scores Employés – ${site}</h1>
+        <p class="text-gray-500 text-sm">${getWeekLabel(week)}</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="changeWeek(-1)" class="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-100">← Préc.</button>
+        <span class="text-sm font-semibold text-gray-600 px-3 flex items-center">${week}</span>
+        <button onclick="changeWeek(1)" class="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-100">Suiv. →</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      ${Object.entries(personnes).map(([pers, data]) => {
+        const score = data.totalPond > 0 ? Math.round(data.scorePond / data.totalPond * 100) : 0;
+        const color = score >= 80 ? '#1E8449' : score >= 60 ? '#F39C12' : '#C0392B';
+        const initials = pers.split(' ').map(w=>w[0]).join('').substring(0,2).toUpperCase();
+        return `
+        <div class="card p-5">
+          <div class="flex items-center gap-4 mb-4">
+            <div class="w-12 h-12 rounded-full gradient-header flex items-center justify-center text-white font-bold">${initials}</div>
+            <div>
+              <div class="font-bold text-gray-800">${pers}</div>
+              <div class="text-xs text-gray-500">${data.total} points · ${data.ok} OK · ${data.ko} KO</div>
+            </div>
+            <div class="ml-auto text-right">
+              <div class="text-2xl font-black" style="color:${color}">${score}%</div>
+              <div class="text-xs text-gray-400">score pond.</div>
+            </div>
+          </div>
+          <div class="score-bar mb-3"><div class="score-fill" style="width:${score}%;background:${color}"></div></div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-green-50 rounded-lg py-2">
+              <div class="text-green-700 font-bold">${data.ok}</div>
+              <div class="text-xs text-green-600">OK</div>
+            </div>
+            <div class="bg-red-50 rounded-lg py-2">
+              <div class="text-red-700 font-bold">${data.ko}</div>
+              <div class="text-xs text-red-600">KO</div>
+            </div>
+            <div class="bg-gray-50 rounded-lg py-2">
+              <div class="text-gray-600 font-bold">${data.na}</div>
+              <div class="text-xs text-gray-500">N/A</div>
+            </div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+
+function renderControlesList() {
+  const search = state.filter.search || '';
+  const filterTheme = state.filter.thematique || '';
+  const filterStatut = state.filter.statut || '';
+
+  const filtered = CONTROLES.filter(c => {
+    if (filterTheme && c[1] !== filterTheme) return false;
+    if (filterStatut && c[6] !== filterStatut) return false;
+    if (search && !c[2].toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
+  const statuts = [...new Set(CONTROLES.map(c => c[6]))];
+
+  return `
+  <div class="flex-1 p-6 overflow-y-auto animate-fade">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-800">Points de Contrôle</h1>
+        <p class="text-gray-500 text-sm">${CONTROLES.length} points au total · ${filtered.length} affichés</p>
+      </div>
+      <div class="flex gap-2">
+        <div class="text-xs flex gap-3 items-center">
+          <span class="tag badge-exist">✅ ${CONTROLES.filter(c=>c[6].includes('EXISTANT')).length} Existants</span>
+          <span class="tag badge-modif">✏️ ${CONTROLES.filter(c=>c[6].includes('MODIFIÉ')).length} Modifiés</span>
+          <span class="tag badge-new">🆕 ${CONTROLES.filter(c=>c[6].includes('NOUVEAU')).length} Nouveaux</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-4 mb-4 flex flex-wrap gap-3">
+      <input type="text" placeholder="🔍 Rechercher..." value="${search}" oninput="setState({filter:{...state.filter, search:this.value}})" class="input-field" style="max-width:260px">
+      <select onchange="setState({filter:{...state.filter, thematique:this.value}})" class="input-field" style="max-width:200px">
+        <option value="">Toutes thématiques</option>
+        ${getThematiques().map(t => `<option value="${t}" ${filterTheme===t?'selected':''}>${t}</option>`).join('')}
+      </select>
+      <select onchange="setState({filter:{...state.filter, statut:this.value}})" class="input-field" style="max-width:200px">
+        <option value="">Tous statuts</option>
+        ${statuts.map(s => `<option value="${s}" ${filterStatut===s?'selected':''}>${s}</option>`).join('')}
+      </select>
+    </div>
+
+    <div class="card overflow-hidden">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="bg-gray-50 text-gray-600 text-left">
+            <th class="px-4 py-3 font-semibold">ID</th>
+            <th class="px-4 py-3 font-semibold">Point de contrôle</th>
+            <th class="px-4 py-3 font-semibold">Thématique</th>
+            <th class="px-4 py-3 font-semibold">Fréquence</th>
+            <th class="px-4 py-3 font-semibold">Pond.</th>
+            <th class="px-4 py-3 font-semibold">Statut</th>
+            <th class="px-4 py-3 font-semibold">Ref. PCL</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${filtered.map((c, i) => `
+          <tr class="table-row border-t border-gray-100 ${i%2===0?'':'bg-gray-50/50'}">
+            <td class="px-4 py-2.5"><span class="font-mono text-xs font-bold text-gray-500">${c[0]}</span></td>
+            <td class="px-4 py-2.5 font-medium text-gray-800 max-w-xs">
+              <div class="truncate" title="${c[2]}">${c[2]}</div>
+              ${c[4] ? `<div class="text-xs text-gray-400">👤 ${c[4]}</div>` : ''}
+            </td>
+            <td class="px-4 py-2.5"><span class="tag" style="background:#EEF2FF;color:#3730A3;font-size:10px;">${c[1]}</span></td>
+            <td class="px-4 py-2.5 text-xs text-gray-600">${c[3]}</td>
+            <td class="px-4 py-2.5 text-center font-bold ${c[5]==='2'?'text-orange-600':c[5]==='1'?'text-blue-600':'text-gray-400'}">${c[5] || '–'}</td>
+            <td class="px-4 py-2.5">${getStatusBadge(c[6])}</td>
+            <td class="px-4 py-2.5 font-mono text-xs text-blue-600">${c[7] || '–'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+function renderAdmin() {
+  const storage = getStorage();
+  const totalEvals = Object.keys(storage).length;
+  return `
+  <div class="flex-1 p-6 overflow-y-auto animate-fade">
+    <h1 class="text-2xl font-bold text-gray-800 mb-6">Administration</h1>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div class="card p-5">
+        <div class="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-1">Évaluations stockées</div>
+        <div class="text-3xl font-black text-blue-600">${totalEvals}</div>
+      </div>
+      <div class="card p-5">
+        <div class="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-1">Points actifs</div>
+        <div class="text-3xl font-black text-green-600">${CONTROLES.filter(c=>!c[6].includes('ANNULÉ')).length}</div>
+      </div>
+      <div class="card p-5">
+        <div class="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-1">Utilisateurs démo</div>
+        <div class="text-3xl font-black text-purple-600">${DEMO_USERS.length}</div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- Users -->
+      <div class="card p-5">
+        <h3 class="font-bold text-gray-700 mb-4">👥 Utilisateurs</h3>
+        ${DEMO_USERS.map(u => `
+        <div class="flex items-center gap-3 py-2 border-b border-gray-100 last:border-0">
+          <div class="w-9 h-9 rounded-full gradient-header flex items-center justify-center text-white text-sm font-bold">${u.avatar}</div>
+          <div class="flex-1">
+            <div class="text-sm font-semibold">${u.name}</div>
+            <div class="text-xs text-gray-500">${u.email}</div>
+          </div>
+          <span class="tag badge-na text-xs">${CONFIG.roles[u.role]}</span>
+        </div>`).join('')}
+      </div>
+
+      <!-- Config & Export -->
+      <div class="card p-5">
+        <h3 class="font-bold text-gray-700 mb-4">⚙️ Configuration & Export</h3>
+
+        <div class="space-y-3">
+          <div class="p-3 bg-blue-50 rounded-lg">
+            <div class="text-sm font-semibold text-blue-800 mb-1">🔐 Google OAuth (à configurer)</div>
+            <div class="text-xs text-blue-600">Remplacez <code>YOUR_GOOGLE_CLIENT_ID</code> par votre Client ID Google Workspace dans le code source.</div>
+          </div>
+
+          <div class="p-3 bg-green-50 rounded-lg">
+            <div class="text-sm font-semibold text-green-800 mb-1">📦 Déploiement</div>
+            <div class="text-xs text-green-600">Déposez ce fichier HTML sur Netlify Drop (netlify.com/drop) pour une mise en ligne instantanée et gratuite.</div>
+          </div>
+
+          <button onclick="exportData()" class="btn-primary w-full text-sm py-2.5">
+            📥 Exporter toutes les évaluations (JSON)
+          </button>
+          <button onclick="exportCSV()" class="btn-secondary w-full text-sm py-2.5">
+            📊 Exporter en CSV (Excel)
+          </button>
+          <button onclick="if(confirm('Effacer toutes les données ?')) { localStorage.clear(); render(); showNotification('Données effacées','error'); }"
+            class="w-full py-2.5 text-sm border border-red-200 text-red-600 rounded-lg hover:bg-red-50 font-semibold">
+            🗑️ Effacer toutes les données de démo
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Integration guide -->
+    <div class="card p-5 mt-4">
+      <h3 class="font-bold text-gray-700 mb-3">📋 Guide d'intégration – Prochaines étapes</h3>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+        <div class="p-3 border-l-4 border-blue-500 bg-blue-50 rounded-r-lg">
+          <div class="font-bold text-blue-800 mb-1">1. Google OAuth</div>
+          <div class="text-blue-700 text-xs">Créer un projet sur console.cloud.google.com, activer l'API Google Identity, copier le Client ID dans ce fichier.</div>
+        </div>
+        <div class="p-3 border-l-4 border-green-500 bg-green-50 rounded-r-lg">
+          <div class="font-bold text-green-800 mb-1">2. Base de données</div>
+          <div class="text-blue-700 text-xs" style="color:inherit">Firebase Firestore (gratuit jusqu'à 20K requêtes/jour). Remplace localStorage pour synchronisation temps réel entre tous les utilisateurs.</div>
+        </div>
+        <div class="p-3 border-l-4 border-purple-500 bg-purple-50 rounded-r-lg">
+          <div class="font-bold text-purple-800 mb-1">3. Formulaires auto</div>
+          <div class="text-xs text-purple-700">Connecter Google Forms (inventaire, visite Showroom) → Apps Script → Firebase → cette plateforme pour alimentation automatique.</div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ─── MODAL ────────────────────────────────────────────────────────────────────
+function renderModal() {
+  if (!state.modal) return '';
+  const { controleId, week, site } = state.modal;
+  const ev = getStorage()[`${controleId}_${week}_${site}`] || {};
+  return `
+  <div class="modal-overlay" onclick="if(event.target===this)setState({modal:null})">
+    <div class="modal-content animate-fade">
+      <h3 class="font-bold text-lg text-gray-800 mb-4">💬 Commentaire & Action corrective</h3>
+      <div class="mb-3">
+        <label class="text-sm font-semibold text-gray-600 mb-1 block">Observation / Commentaire</label>
+        <textarea id="modal-comment" rows="3" class="input-field resize-none" placeholder="Décrivez l'observation...">${ev.comment || ''}</textarea>
+      </div>
+      <div class="mb-4">
+        <label class="text-sm font-semibold text-gray-600 mb-1 block">Action corrective à prendre</label>
+        <textarea id="modal-action" rows="2" class="input-field resize-none" placeholder="Action à mettre en place...">${ev.action || ''}</textarea>
+      </div>
+      <div class="mb-4">
+        <label class="text-sm font-semibold text-gray-600 mb-1 block">Délai de résolution</label>
+        <input type="date" id="modal-deadline" class="input-field" value="${ev.deadline || ''}">
+      </div>
+      <div class="flex gap-3 justify-end">
+        <button onclick="setState({modal:null})" class="btn-secondary">Annuler</button>
+        <button onclick="saveComment()" class="btn-primary">Enregistrer</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ─── MAIN RENDER ──────────────────────────────────────────────────────────────
+function render() {
+  const app = document.getElementById('app');
+  if (state.view === 'login') {
+    app.innerHTML = renderLogin();
+    return;
+  }
+
+  let content = '';
+  switch (state.view) {
+    case 'dashboard': content = renderDashboard(); break;
+    case 'saisie':    content = renderSaisie(); break;
+    case 'employes':  content = renderEmployes(); break;
+    case 'controles': content = renderControlesList(); break;
+    case 'admin':     content = state.user?.role === 'admin' ? renderAdmin() : renderDashboard(); break;
+    default: content = renderDashboard();
+  }
+
+  app.innerHTML = `
+  <div class="flex h-screen overflow-hidden">
+    ${renderSidebar()}
+    ${content}
+  </div>
+  ${renderModal()}`;
+
+  // Init charts after render
+  if (state.view === 'dashboard') {
+    setTimeout(initCharts, 50);
+  }
+}
+
+// ─── CHART INIT ───────────────────────────────────────────────────────────────
+function initCharts() {
+  const site = state.selectedSite;
+  const week = state.selectedWeek;
+  const storage = getStorage();
+
+  // Chart 1: by thematique
+  const themes = getThematiques();
+  const okCounts = themes.map(t => CONTROLES.filter(c => c[1]===t && storage[`${c[0]}_${week}_${site}`]?.result==='OK').length);
+  const koCounts = themes.map(t => CONTROLES.filter(c => c[1]===t && storage[`${c[0]}_${week}_${site}`]?.result==='KO').length);
+
+  const ctx1 = document.getElementById('chartTheme');
+  if (ctx1) {
+    if (Chart.getChart(ctx1)) Chart.getChart(ctx1).destroy();
+    new Chart(ctx1, {
+      type: 'bar',
+      data: {
+        labels: themes.map(t => t.length > 12 ? t.substring(0,12)+'...' : t),
+        datasets: [
+          { label: 'OK', data: okCounts, backgroundColor: '#1E8449', borderRadius: 4 },
+          { label: 'KO', data: koCounts, backgroundColor: '#E74C3C', borderRadius: 4 },
+        ]
+      },
+      options: { responsive: true, plugins: { legend: { position: 'top' } }, scales: { x: { stacked: false }, y: { beginAtZero: true } } }
+    });
+  }
+
+  // Chart 2: statut donut
+  const existant = CONTROLES.filter(c=>c[6].includes('EXISTANT')).length;
+  const modifie = CONTROLES.filter(c=>c[6].includes('MODIFIÉ')).length;
+  const nouveau = CONTROLES.filter(c=>c[6].includes('NOUVEAU')).length;
+  const annule = CONTROLES.filter(c=>c[6].includes('ANNULÉ')).length;
+
+  const ctx2 = document.getElementById('chartStatut');
+  if (ctx2) {
+    if (Chart.getChart(ctx2)) Chart.getChart(ctx2).destroy();
+    new Chart(ctx2, {
+      type: 'doughnut',
+      data: {
+        labels: ['✅ Existant', '✏️ Modifié', '🆕 Nouveau', '⚠️ Annulé'],
+        datasets: [{ data: [existant, modifie, nouveau, annule], backgroundColor: ['#1E8449','#D35400','#154360','#C0392B'], borderWidth: 2 }]
+      },
+      options: { responsive: true, plugins: { legend: { position: 'right' } } }
+    });
+  }
+}
+
+// ─── ACTIONS ──────────────────────────────────────────────────────────────────
+function loginWithGoogle() {
+  alert('Pour activer Google Login :\n\n1. Allez sur console.cloud.google.com\n2. Créez un projet, activez "Google Identity"\n3. Créez des credentials OAuth 2.0\n4. Copiez le Client ID dans le code\n\nPour l\'instant, utilisez un des comptes de démonstration ci-dessous.');
+}
+
+function demoLogin(userId) {
+  const user = DEMO_USERS.find(u => u.id === userId);
+  if (user) setState({ user, view: 'dashboard' });
+}
+
+function logout() {
+  setState({ user: null, view: 'login' });
+}
+
+function changeWeek(delta) {
+  const [year, w] = state.selectedWeek.split('-W');
+  let newWeek = parseInt(w) + delta;
+  let newYear = parseInt(year);
+  if (newWeek > 52) { newWeek = 1; newYear++; }
+  if (newWeek < 1) { newWeek = 52; newYear--; }
+  setState({ selectedWeek: `${newYear}-W${String(newWeek).padStart(2,'0')}` });
+}
+
+function getPrevWeek(week) {
+  const [year, w] = week.split('-W');
+  let pw = parseInt(w) - 1;
+  let py = parseInt(year);
+  if (pw < 1) { pw = 52; py--; }
+  return `${py}-W${String(pw).padStart(2,'0')}`;
+}
+
+function saveEval(controleId, week, site, result) {
+  const existing = getStorage()[`${controleId}_${week}_${site}`] || {};
+  setEval(controleId, week, site, { ...existing, result: result === 'NA' ? null : result });
+  if (result !== 'NA') showNotification(`✅ ${result} enregistré`);
+  render();
+}
+
+function saveNote(controleId, week, site, note) {
+  const existing = getStorage()[`${controleId}_${week}_${site}`] || {};
+  setEval(controleId, week, site, { ...existing, note: parseFloat(note) });
+}
+
+function openComment(controleId, week, site) {
+  setState({ modal: { controleId, week, site } });
+}
+
+function saveComment() {
+  const { controleId, week, site } = state.modal;
+  const existing = getStorage()[`${controleId}_${week}_${site}`] || {};
+  setEval(controleId, week, site, {
+    ...existing,
+    comment: document.getElementById('modal-comment').value,
+    action: document.getElementById('modal-action').value,
+    deadline: document.getElementById('modal-deadline').value,
+  });
+  setState({ modal: null });
+  showNotification('💬 Commentaire enregistré');
+}
+
+function exportData() {
+  const data = {
+    exportDate: new Date().toISOString(),
+    evaluations: getStorage(),
+    controles: CONTROLES
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `dmc_controles_${new Date().toISOString().split('T')[0]}.json`;
+  a.click();
+}
+
+function exportCSV() {
+  const storage = getStorage();
+  const rows = [['ID', 'Thématique', 'Point de contrôle', 'Personne évaluée', 'Fréquence', 'Pondération', 'Semaine', 'Site', 'Résultat', 'Note', 'Commentaire', 'Action corrective', 'Deadline']];
+  Object.entries(storage).forEach(([key, ev]) => {
+    const [id, week, site] = key.split('_');
+    const c = CONTROLES.find(x => x[0] === id);
+    if (c) rows.push([id, c[1], c[2], c[4], c[3], c[5], week, site, ev.result||'', ev.note||'', ev.comment||'', ev.action||'', ev.deadline||'']);
+  });
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob(['\ufeff'+csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `dmc_evaluations_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+}
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
